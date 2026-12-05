@@ -1,0 +1,1 @@
+Dashboard full render (all tabs, DB reads): cold=2.28s warm(cached)=0.76s  target <3s -> MET

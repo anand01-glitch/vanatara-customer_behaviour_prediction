@@ -1,0 +1,2 @@
+POST /predict, 300 sequential requests (in-process, single worker)
+p50=21.6 ms  p95=29.2 ms  p99=30.5 ms  target p95<400 ms -> MET

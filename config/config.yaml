@@ -1,0 +1,81 @@
+# Central configuration: all paths, hyperparameters and thresholds live here.
+seed: 42
+log_level: INFO
+
+paths:
+  raw_dir: data/raw
+  interim_dir: data/interim
+  processed_dir: data/processed
+  artifacts_dir: models_artifacts
+  docs_dir: docs
+  database_url: sqlite:///data/processed/app.db   # overridden by DATABASE_URL env var
+
+data:
+  source: auto                 # auto | xlsx | ucimlrepo | synthetic
+  raw_xlsx: data/raw/online_retail_II.xlsx
+  uci_id: 502
+  synthetic:
+    n_customers: 3000
+    start: "2009-12-01"
+    end: "2011-12-09"
+  validation:
+    max_null_rate: {invoice: 0.0, stock_code: 0.0, quantity: 0.0, invoice_date: 0.0, price: 0.0}
+    max_missing_customer_id_rate: 0.40
+    min_date: "2009-12-01"
+    max_date: "2011-12-31"
+  admin_stock_codes: [POST, D, M, DOT, CRUK, S, B, AMAZONFEE, ADJUST, ADJUST2, TEST001, TEST002, PADS, BANK CHARGES]
+  max_abs_quantity: 10000       # larger values are treated as data-entry errors
+  max_price: 5000
+  iqr_multiplier: 3.0
+
+features:
+  cutoff_date: "2011-09-09"     # features use data strictly BEFORE this date
+  churn_horizon_days: 90        # churn = no purchase in [cutoff, cutoff + horizon)
+  sequence_length: 12
+  discount_threshold: 0.9       # a line is "discounted" if price < 0.9 * SKU median
+
+split: {train: 0.70, val: 0.15, test: 0.15}
+cv_folds: 5
+min_recall: 0.70
+recall_margin: 0.05          # validation recall target = min_recall + margin (buffer for test shrinkage)
+
+models:
+  search_iterations: 8
+  random_forest:
+    n_estimators: [100, 200, 300]
+    max_depth: [4, 6, 8, 12, null]
+    min_samples_leaf: [1, 3, 5, 10]
+  xgboost:
+    learning_rate: [0.03, 0.05, 0.1]
+    max_depth: [3, 4, 5, 6]
+    subsample: [0.7, 0.85, 1.0]
+    colsample_bytree: [0.6, 0.8, 1.0]
+  lightgbm:
+    learning_rate: [0.03, 0.05, 0.1]
+    num_leaves: [15, 31, 63]
+    subsample: [0.7, 0.85, 1.0]
+    colsample_bytree: [0.6, 0.8, 1.0]
+  knn:
+    n_neighbors: [5, 15, 31]
+  deep:
+    epochs: 200
+    patience: 15
+    batch_size: 128
+    lr: 0.001
+    weight_decay: 0.0001
+    ann_hidden: [128, 64]
+    dropout: 0.3
+    lstm_hidden: 32
+    ae_hidden: [16, 8]
+    ae_bottleneck: 4
+    ae_threshold_percentile: 99
+  production_candidates: [xgboost, lightgbm, random_forest]
+
+segmentation:
+  k_range: [4, 8]            # actionable range: fewer than 4 segments is too coarse for marketing
+  gmm_components_range: [2, 8]
+  dbscan_eps: 0.9
+  dbscan_min_samples: 15
+
+api:
+  max_batch_rows: 50000

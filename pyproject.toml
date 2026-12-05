@@ -1,0 +1,16 @@
+[tool.ruff]
+extend-exclude = ["*.ipynb"]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+# E501: long prose strings in report text; B008: FastAPI File()/Query() defaults are the idiom
+ignore = ["E501", "B008"]
+
+[tool.black]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning", "ignore::UserWarning"]

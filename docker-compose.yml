@@ -1,0 +1,68 @@
+# One command for the whole stack:  docker-compose up --build
+# Configuration comes from environment variables (see .env.example); nothing is hard-coded.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cbp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-cbp}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cbp} -d ${POSTGRES_DB:-cbp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot job: trains models if no artifacts exist yet, then batch-scores into PostgreSQL.
+  pipeline:
+    build: .
+    command: >
+      sh -c "if [ ! -f $${MODEL_ARTIFACT_DIR}/metadata.json ] || [ ! -f data/processed/customer_features.csv ]; then python -m src.pipeline;
+             else python -m src.pipeline --stages score; fi"
+    environment: &app-env
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-cbp}:${POSTGRES_PASSWORD:-change_me}@db:5432/${POSTGRES_DB:-cbp}
+      MODEL_ARTIFACT_DIR: ${MODEL_ARTIFACT_DIR:-models_artifacts}
+      APP_CONFIG: ${APP_CONFIG:-config/config.yaml}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./data:/app/data
+      - ./models_artifacts:/app/models_artifacts
+      - ./docs:/app/docs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    environment: *app-env
+    volumes:
+      - ./data:/app/data
+      - ./models_artifacts:/app/models_artifacts
+    ports:
+      - "8000:8000"
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  dashboard:
+    build: .
+    command: streamlit run frontend/dashboard.py --server.port 8501 --server.address 0.0.0.0
+    environment:
+      <<: *app-env
+      API_URL: ${API_URL:-http://api:8000}
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
